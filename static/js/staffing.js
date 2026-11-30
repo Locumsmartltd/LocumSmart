@@ -15,8 +15,9 @@
     const breaks = custom ? break_minutes.valueAsNumber : Number(break_choice.value);
     const duration = end - start + (end < start ? 1440 : 0);
     const paid = duration - breaks;
+    const paidMinutes = Math.round(paid);
     form.querySelector('[data-paid-hours]').value = Number.isInteger(breaks) && breaks >= 0 && paid > 0
-      ? `${(paid / 60).toFixed(2)} h` : '—';
+      ? `${Math.floor(paidMinutes / 60)} h ${paidMinutes % 60} min` : '—';
   }
 
   document.querySelectorAll('[data-attendance-form]').forEach(updatePaidHours);
