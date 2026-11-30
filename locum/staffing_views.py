@@ -11,7 +11,7 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, Exists, OuterRef, Q, Subquery, Value, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -24,7 +24,9 @@ from django.views.decorators.cache import never_cache
 from appAdmin.models import Admin, Employer
 from .ledger import job_shift_dates
 from .models import Job
-from .staffing_models import StaffingBranch, StaffingManager, StaffingPosition, StaffingRequest
+from .staffing_models import (
+    StaffingBranch, StaffingEvent, StaffingEventReceipt, StaffingManager, StaffingPosition, StaffingRequest,
+)
 from .staffing_workflow import eligible_applications, pilot_employers, record_event, reserved_job_position
 
 
@@ -32,6 +34,42 @@ Status = StaffingPosition.Status
 LONDON = ZoneInfo('Europe/London')
 TIME_INPUT = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
 MAX_REQUEST_DATES = 31
+STAFF_UPDATES = {
+    'request_change': 'Change requested',
+    'approve': 'Proposal approved',
+    'decline': 'Proposal declined',
+    'attended': 'Attendance recorded',
+    'issue': 'No-show / issue reported',
+    'request_replacement': 'Replacement requested',
+    'cancel': 'Position cancelled',
+}
+MANAGER_UPDATES = {
+    'propose': 'Candidate proposed',
+    'withdraw': 'Proposal withdrawn',
+    'book': 'Booking confirmed',
+    'cancel_booking': 'Booking cancelled',
+    'resolve_change': 'Change request resolved',
+    'edit_booking': 'Booking updated',
+    'revise_proposal': 'Revised proposal needs approval',
+    'cancel': 'Position cancelled',
+}
+UPDATE_ACTIONS = STAFF_UPDATES.keys() | MANAGER_UPDATES.keys()
+
+
+def with_booking_updates(positions, staff, viewer):
+    latest = StaffingEvent.objects.filter(position_id=OuterRef('pk'), action__in=UPDATE_ACTIONS).order_by('-pk')
+    labels = STAFF_UPDATES if staff else MANAGER_UPDATES
+    seen = StaffingEventReceipt.objects.filter(event_id=OuterRef('latest_update_id'), user_id=viewer.pk)
+    return positions.annotate(
+        latest_update_id=Subquery(latest.values('pk')[:1]),
+        latest_action=Subquery(latest.values('action')[:1]),
+        latest_actor_id=Subquery(latest.values('actor_id')[:1]),
+    ).annotate(
+        update_label=Case(
+            When(Exists(seen) | Q(latest_actor_id=viewer.pk), then=Value(None)),
+            *(When(latest_action=action, then=Value(label)) for action, label in labels.items()),
+        ),
+    )
 
 
 class ShiftDatesInput(forms.Widget):
@@ -84,6 +122,8 @@ class ProposalForm(forms.Form):
     client_rate = forms.DecimalField(label='Proposed client rate (£ per hour, optional)',
                                      required=False, min_value=Decimal('0.01'),
                                      max_digits=8, decimal_places=2)
+    candidate_rate = forms.DecimalField(label='Offline candidate pay (£ per hour, optional)', required=False,
+                                       min_value=Decimal('0.01'), max_digits=8, decimal_places=2)
     proposal_note = forms.CharField(label='Note for Montu (optional)', max_length=500, required=False,
                                    widget=forms.Textarea(attrs={'rows': 2}))
 
@@ -91,17 +131,85 @@ class ProposalForm(forms.Form):
         cleaned = super().clean()
         if bool(cleaned.get('candidate_name')) == bool(cleaned.get('application')):
             raise ValidationError('Enter an offline candidate name or choose one job application.')
+        if cleaned.get('application') and cleaned.get('candidate_rate') is not None:
+            self.add_error('candidate_rate', 'The candidate pay rate comes from the linked job.')
         return cleaned
 
 
+class BookingEditForm(forms.Form):
+    branch = forms.ModelChoiceField(queryset=StaffingBranch.objects.none())
+    shift_date = forms.DateField(widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
+    role = forms.ChoiceField(choices=StaffingRequest.Role.choices)
+    start_time = forms.TimeField(widget=TIME_INPUT)
+    end_time = forms.TimeField(label='Finish time', widget=TIME_INPUT)
+    candidate_name = forms.CharField(max_length=301, required=False)
+    client_rate = forms.DecimalField(label='Client rate (£ per hour)', required=False,
+                                     min_value=Decimal('0.01'), max_digits=8, decimal_places=2)
+    candidate_rate = forms.DecimalField(label='Candidate pay (£ per hour)', required=False,
+                                       min_value=Decimal('0.01'), max_digits=8, decimal_places=2)
+    proposal_note = forms.CharField(label='Note for Montu (optional)', max_length=500, required=False,
+                                   widget=forms.Textarea(attrs={'rows': 2}))
+
+    shift_fields = ('branch', 'shift_date', 'role', 'start_time', 'end_time')
+
+    def __init__(self, employer, position, *args):
+        initial = {field: getattr(position.request, field) for field in self.shift_fields}
+        initial.update({field: getattr(position, field) for field in self.base_fields if field not in initial})
+        super().__init__(*args, initial=initial)
+        self.fields['branch'].queryset = employer.staffing_branches.all()
+        if position.from_application:
+            for field in self.fields.keys() - {'start_time', 'end_time', 'proposal_note'}:
+                del self.fields[field]
+        elif position.status == Status.REQUESTED:
+            for field in ('candidate_name', 'client_rate', 'candidate_rate', 'proposal_note'):
+                del self.fields[field]
+        elif position.candidate_name:
+            self.fields['candidate_name'].required = True
+
+    def clean(self):
+        data = super().clean()
+        if data.get('start_time') and data['start_time'] == data.get('end_time'):
+            self.add_error('end_time', 'Choose a different finish time.')
+        if data.get('shift_date') and not 1 < data['shift_date'].year < 9999:
+            self.add_error('shift_date', 'Choose a valid shift date.')
+        return data
+
+
 class AttendanceForm(forms.Form):
+    PRESET_BREAKS = ('0', '15', '30', '60')
     actual_start = forms.TimeField(label='Actual start', required=False, widget=TIME_INPUT)
     actual_end = forms.TimeField(label='Actual finish', required=False, widget=TIME_INPUT)
-    break_minutes = forms.IntegerField(label='Unpaid break (minutes)', required=False, min_value=0, max_value=1439)
+    break_choice = forms.ChoiceField(label='Unpaid break', required=False, choices=[
+        ('0', 'No unpaid break'), ('15', '15 minutes'), ('30', '30 minutes'),
+        ('60', '60 minutes'), ('other', 'Other'),
+    ])
+    break_minutes = forms.IntegerField(label='Custom break (minutes)', required=False, min_value=0, max_value=1439)
     paid_hours = forms.DecimalField(required=False, min_value=Decimal('0.01'),
                                     max_value=Decimal('24'), max_digits=4, decimal_places=2)
     note = forms.CharField(label='Attendance note (optional)', max_length=500, required=False,
                            widget=forms.Textarea(attrs={'rows': 2}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            minutes = str(self.initial.get('break_minutes', 0))
+            self.initial['break_choice'] = minutes if minutes in self.PRESET_BREAKS else 'other'
+            if minutes in self.PRESET_BREAKS:
+                self.initial.pop('break_minutes', None)
+            return
+        if not self.data.get('break_choice') and self.data.get('break_minutes') not in (None, ''):
+            minutes = self.data['break_minutes']
+            self.data = self.data.copy()
+            self.data['break_choice'] = minutes if minutes in self.PRESET_BREAKS else 'other'
+
+    def clean(self):
+        data = super().clean()
+        choice = data.get('break_choice')
+        if choice in self.PRESET_BREAKS:
+            data['break_minutes'] = int(choice)
+        elif choice == 'other' and data.get('break_minutes') is None and 'break_minutes' not in self.errors:
+            self.add_error('break_minutes', 'Enter the custom break in minutes.')
+        return data
 
 
 class AttendanceExportForm(forms.Form):
@@ -202,7 +310,7 @@ class CalendarMixin:
         positions = StaffingPosition.objects.filter(
             request__branch__in=shown_branches, request__shift_date__range=(first, days[-1]),
         ).select_related('request', 'request__branch').order_by('request__shift_date', 'request__start_time', 'pk')
-        positions = list(positions)
+        positions = list(with_booking_updates(positions, self.staff, request.user))
         cells = defaultdict(list)
         for position in positions:
             cells[position.request.branch_id, position.request.shift_date].append(position)
@@ -290,11 +398,14 @@ class StaffingStaffView(StaffingStaffMixin, CalendarMixin, View):
 
     def get(self, request, employer_id):
         context = self.calendar_context(request)
-        context['queue'] = StaffingPosition.objects.filter(request__branch__employer=self.employer).filter(
+        queue = StaffingPosition.objects.filter(request__branch__employer=self.employer).filter(
             Q(status__in=(Status.REQUESTED, Status.APPROVED), request__shift_date__gte=context['today'])
             | Q(status__in=(Status.REQUESTED, Status.APPROVED), replacement_for__isnull=False)
             | ~Q(change_request=''),
-        ).select_related('request__branch').order_by('request__shift_date', 'pk')[:25]
+        ).select_related('request__branch').order_by(
+            Case(When(change_request='', then=Value(1)), default=Value(0)), 'request__shift_date', 'pk',
+        )
+        context['queue'] = with_booking_updates(queue, staff=True, viewer=request.user)
         return render(request, 'staffing/calendar.html', context)
 
     def post(self, request, employer_id):
@@ -333,7 +444,11 @@ class PositionMixin:
     def positions(self):
         return StaffingPosition.objects.filter(request__branch__employer=self.employer)
 
-    def detail(self, request, position, *, attendance_form=None, proposal_form=None, status=200):
+    def detail_position(self, position_id, viewer):
+        positions = with_booking_updates(self.positions(), self.staff, viewer)
+        return get_object_or_404(positions.select_related('request__branch'), pk=position_id)
+
+    def detail(self, request, position, *, attendance_form=None, proposal_form=None, edit_form=None, status=200):
         applications = None
         if self.staff and position.status == Status.REQUESTED:
             applications = eligible_applications(position).select_related('locum', 'job').order_by('job_id', 'pk')
@@ -353,21 +468,30 @@ class PositionMixin:
             'position': position, 'employer': self.employer, 'staff': self.staff,
             'applications': applications, 'today': today, 'can_edit_attendance': can_edit_attendance,
             'attendance_form': attendance_form, 'proposal_form': proposal_form or ProposalForm(),
+            'edit_form': (edit_form if edit_form is not None else BookingEditForm(self.employer, position))
+            if self.staff else None,
             'events': position.events.select_related('actor').order_by('-created_at', '-pk') if self.staff else (),
             'change_resolution': position.events.filter(action__in=('resolve_change', 'cancel_booking')).order_by('-pk').first()
             if not self.staff and not position.change_request else None,
         }, status=status)
 
     def get(self, request, position_id, **kwargs):
-        position = get_object_or_404(self.positions().select_related('request__branch'), pk=position_id)
+        position = self.detail_position(position_id, request.user)
+        if request.method == 'GET' and position.update_label:
+            _, created = StaffingEventReceipt.objects.get_or_create(
+                event_id=position.latest_update_id, user=request.user,
+            )
+            if not created:
+                position.update_label = None
         return self.detail(request, position)
 
     def post(self, request, position_id, **kwargs):
         action = request.POST.get('action')
-        if self.staff and action in ('attended', 'issue'):
+        if (self.staff and action in ('attended', 'issue')) or (not self.staff and action == 'edit_booking'):
             raise PermissionDenied
         proposal = ProposalForm(request.POST) if self.staff and action == 'propose' else None
         attendance = AttendanceForm(request.POST) if action in ('attended', 'issue') else None
+        edit = None
         try:
             with transaction.atomic():
                 if proposal is not None and proposal.is_valid() and proposal.cleaned_data['application']:
@@ -377,15 +501,19 @@ class PositionMixin:
                     ).values_list('pk', flat=True).first()
                     get_object_or_404(Job.objects.select_for_update(), pk=job_id)
                 position = get_object_or_404(self.positions().select_for_update(), pk=position_id)
-                detail = self.apply_action(request, position, action, proposal, attendance)
+                if action == 'edit_booking':
+                    edit = BookingEditForm(self.employer, position, request.POST)
+                    action, detail = self.edit_booking(position, edit)
+                else:
+                    detail = self.apply_action(request, position, action, proposal, attendance)
                 position.save()
                 record_event(position, request.user, action, detail)
             messages.success(request, 'Staffing position updated.')
         except ValidationError as exc:
             for error in exc.messages:
                 messages.error(request, error)
-            position = get_object_or_404(self.positions().select_related('request__branch'), pk=position_id)
-            return self.detail(request, position, attendance_form=attendance, proposal_form=proposal, status=400)
+            return self.detail(request, self.detail_position(position_id, request.user), attendance_form=attendance,
+                               proposal_form=proposal, edit_form=edit, status=400)
         if self.staff:
             return redirect('staffing_staff_position', employer_id=self.employer.pk, position_id=position_id)
         return redirect('staffing_position', position_id=position_id)
@@ -399,6 +527,7 @@ class PositionMixin:
             position.status = Status.REQUESTED
             position.candidate_name = ''
             position.client_rate = None
+            position.candidate_rate = None
             position.proposal_note = ''
             position.application_id = None
             position.from_application = False
@@ -463,9 +592,43 @@ class PositionMixin:
         position.from_application = bool(application_id)
         position.candidate_name = name
         position.client_rate = client_rate
+        position.candidate_rate = form.cleaned_data['candidate_rate']
         position.proposal_note = form.cleaned_data['proposal_note']
         position.status = Status.PROPOSED
         return name
+
+    def edit_booking(self, position, form):
+        if not form.is_valid():
+            raise ValidationError('Check the booking details below.')
+        if not form.changed_data:
+            raise ValidationError('Change at least one booking field before saving.')
+        shift_updates = {field: form.cleaned_data[field] for field in form.shift_fields if field in form.changed_data}
+        if shift_updates:
+            shift = position.request
+            if (position.status in (Status.ATTENDED, Status.ISSUE) and 'shift_date' in shift_updates
+                    and shift_updates['shift_date'] > timezone.localdate(timezone=LONDON)):
+                form.add_error('shift_date', 'A shift with recorded attendance cannot move to a future date.')
+                raise ValidationError('Check the booking details below.')
+            if shift.positions.exclude(pk=position.pk).exists():
+                fields = {field: getattr(shift, field) for field in form.shift_fields}
+                fields.update(shift_updates)
+                position.request = StaffingRequest.objects.create(
+                    **fields, budget=shift.budget, requested_by_id=shift.requested_by_id,
+                    first_request_id=shift.first_request_id or shift.pk,
+                )
+            else:
+                for field, value in shift_updates.items():
+                    setattr(shift, field, value)
+                shift.save(update_fields=shift_updates)
+        for field in ('candidate_name', 'client_rate', 'candidate_rate', 'proposal_note'):
+            if field in form.changed_data:
+                setattr(position, field, form.cleaned_data[field])
+        detail = 'Updated ' + ', '.join(form.fields[field].label or field.replace('_', ' ')
+                                        for field in form.changed_data) + '.'
+        if position.status == Status.APPROVED and (shift_updates or {'candidate_name', 'client_rate'} & set(form.changed_data)):
+            position.status = Status.PROPOSED
+            return 'revise_proposal', detail
+        return 'edit_booking', detail
 
     def attendance(self, position, action, form):
         if position.request.shift_date > timezone.localdate(timezone=LONDON):
@@ -530,16 +693,21 @@ class StaffingExportView(CalendarMixin, ManagerView):
         writer = csv.writer(response)
         writer.writerow(['Branch', 'Date', 'Role', 'Candidate', 'Attendance', 'Scheduled start',
                          'Scheduled finish', 'Actual start', 'Actual finish', 'Unpaid break (minutes)',
-                         'Hours on duty', 'Paid hours', 'Attendance note'])
+                         'Hours on duty', 'Paid hours', 'Attendance note', 'Candidate hourly rate (GBP)',
+                         'Total candidate pay (GBP)'])
         positions = StaffingPosition.objects.filter(
             request__branch__in=context['shown_branches'], request__shift_date__range=(first, last),
             status__in=(Status.ATTENDED, Status.ISSUE),
-        ).select_related('request__branch').order_by('request__shift_date', 'request__start_time', 'pk')
+        ).select_related('request__branch', 'application__job').order_by('request__shift_date', 'request__start_time', 'pk')
         for position in positions.iterator():
             shift = position.request
+            rate = position.application.job.candidate_pay_rate if position.application_id else position.candidate_rate
+            pay = None
+            if rate is not None and position.status == Status.ATTENDED and position.paid_hours is not None:
+                pay = (rate * position.paid_hours).quantize(Decimal('0.01'))
             writer.writerow([csv_cell(shift.branch.name), shift.shift_date, shift.get_role_display(),
                              csv_cell(position.candidate_name), position.get_status_display(),
                              shift.start_time, shift.end_time, position.actual_start, position.actual_end,
                              position.break_minutes, position.gross_hours, position.paid_hours,
-                             csv_cell(position.attendance_note)])
+                             csv_cell(position.attendance_note), rate, pay])
         return response

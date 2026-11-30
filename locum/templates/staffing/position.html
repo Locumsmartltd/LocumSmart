@@ -14,12 +14,24 @@
   <a class="staffing-button" href="{{ rota_url }}?week={{ position.request.shift_date|date:'Y-m-d' }}&amp;day={{ position.request.shift_date|date:'Y-m-d' }}&amp;branch={{ position.request.branch_id }}">Back to rota</a>
 </div>
 
-<div id="staffing-position-content" data-subtitle="{{ position.request.branch.name }} · {{ position.request.shift_date|date:'D j M' }}">
+<div id="staffing-position-content" data-position-id="{{ position.pk }}" data-subtitle="{{ position.request.branch.name }} · {{ position.request.shift_date|date:'D j M' }}"{% if position.latest_update_id %} data-latest-update="{{ position.latest_update_id }}"{% endif %}>
 <section class="staffing-card staffing-profile">
   <div class="staffing-toolbar">
     <h2>Position details</h2>
     <span class="staffing-status {{ position.status }}">{{ position.get_status_display }}</span>
   </div>
+  {% if position.update_label or position.change_request or change_resolution %}
+    <div class="staffing-update{% if position.update_label == 'Change requested' %} staffing-update-pending{% endif %}">
+      {% include 'staffing/booking_alert.html' %}
+      {% if position.change_request %}
+        <p><strong>Manager’s request</strong></p>
+        <p>{{ position.change_request|linebreaksbr }}</p>
+      {% elif change_resolution %}
+        <p><strong>LocumSmart’s latest response</strong></p>
+        <p>{{ change_resolution.detail|linebreaksbr }}</p>
+      {% endif %}
+    </div>
+  {% endif %}
   <dl class="staffing-details">
     <div><dt>Staff role</dt><dd>{{ position.request.get_role_display }}</dd></div>
     <div><dt>Candidate name</dt><dd>{{ position.candidate_name|default:"Not yet allocated" }}</dd></div>
@@ -27,12 +39,27 @@
     {% if position.request.budget %}<div><dt>Requested budget</dt><dd>£{{ position.request.budget }} per hour</dd></div>{% endif %}
     {% if position.client_rate %}<div><dt>{% if position.status == 'proposed' %}Proposed{% else %}Agreed{% endif %} client rate</dt><dd>£{{ position.client_rate }} per hour</dd></div>{% endif %}
     {% if position.proposal_note %}<div><dt>Note from LocumSmart</dt><dd>{{ position.proposal_note|linebreaksbr }}</dd></div>{% endif %}
-    {% if position.change_request %}<div><dt>Open change request</dt><dd>{{ position.change_request }}</dd></div>{% endif %}
-    {% if change_resolution %}<div><dt>Latest change response</dt><dd>{{ change_resolution.detail }}</dd></div>{% endif %}
     {% if staff and position.application_id %}<div><dt>Application</dt><dd>#{{ position.application_id }}</dd></div>{% endif %}
+    {% if staff and position.candidate_rate %}<div><dt>Candidate pay rate</dt><dd>£{{ position.candidate_rate }} per hour</dd></div>{% endif %}
     {% if position.replacement_for_id %}<div><dt>Replacement for</dt><dd>{{ position.replacement_for.candidate_name }}</dd></div>{% endif %}
     {% if position.replacement %}<div><dt>Replacement status</dt><dd>{{ position.replacement.get_status_display }}</dd></div>{% endif %}
   </dl>
+  {% if edit_form %}
+    <details class="staffing-action-form" {% if edit_form.is_bound %}open{% endif %}>
+      <summary>Edit booking</summary>
+      <form method="post">
+        {% csrf_token %}
+        {% if position.from_application %}<p class="staffing-muted">This booking is linked to a job application. You can edit the portal’s shift times and note here.</p>{% endif %}
+        {{ edit_form.non_field_errors }}
+        <div class="staffing-form-grid">
+          {% for field in edit_form %}
+            <div{% if field.name == 'proposal_note' %} class="staffing-span-full"{% endif %}>{% include 'staffing/field.html' %}</div>
+          {% endfor %}
+        </div>
+        <button class="staffing-button primary" type="submit" name="action" value="edit_booking">Save booking changes</button>
+      </form>
+    </details>
+  {% endif %}
   {% if position.status == 'attended' or position.status == 'issue' %}
     <section class="staffing-action-form" aria-labelledby="staffing-recorded-attendance">
       <h3 id="staffing-recorded-attendance">{% if staff %}Attendance recorded by Montu{% else %}Recorded attendance{% endif %}</h3>
@@ -74,6 +101,7 @@
             </select>
           </label>
           <div>{% include 'staffing/field.html' with field=proposal_form.client_rate %}</div>
+          <div>{% include 'staffing/field.html' with field=proposal_form.candidate_rate %}</div>
           <div class="staffing-span-full">{% include 'staffing/field.html' with field=proposal_form.proposal_note %}</div>
         </div>
         <button class="staffing-button primary" type="submit" name="action" value="propose">Propose candidate</button>
@@ -118,11 +146,16 @@
       {% csrf_token %}
       <fieldset>
         <legend>{% if position.status == 'booked' %}Record attendance{% else %}Update attendance{% endif %}</legend>
-        <p class="staffing-muted">Check the actual times and enter unpaid break minutes. Use 0 for no unpaid break.</p>
+        <p class="staffing-muted">Check the actual times and choose the unpaid break taken.</p>
         <div class="staffing-form-grid">
           <div>{% include 'staffing/field.html' with field=attendance_form.actual_start %}</div>
           <div>{% include 'staffing/field.html' with field=attendance_form.actual_end %}</div>
-          <div>{% include 'staffing/field.html' with field=attendance_form.break_minutes %}</div>
+          <div class="staffing-break">
+            {% include 'staffing/field.html' with field=attendance_form.break_choice %}
+            <div class="staffing-custom-break" data-custom-break>
+              {% include 'staffing/field.html' with field=attendance_form.break_minutes %}
+            </div>
+          </div>
           <div><strong>Calculated paid hours</strong><output class="staffing-hours" data-paid-hours aria-live="polite">—</output></div>
           <div class="staffing-span-full">{% include 'staffing/field.html' with field=attendance_form.note %}</div>
         </div>

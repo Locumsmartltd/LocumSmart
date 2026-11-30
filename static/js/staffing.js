@@ -1,4 +1,30 @@
 (() => {
+  function updatePaidHours(form) {
+    function minutes(value) {
+      if (!value) return NaN;
+      const [hours, mins, seconds = 0] = value.split(':').map(Number);
+      return hours * 60 + mins + seconds / 60;
+    }
+    const {actual_start, actual_end, break_choice, break_minutes} = form.elements;
+    const custom = break_choice.value === 'other';
+    form.querySelector('[data-custom-break]').hidden = !custom;
+    break_minutes.disabled = !custom;
+    break_minutes.required = custom;
+    const start = minutes(actual_start.value);
+    const end = minutes(actual_end.value);
+    const breaks = custom ? break_minutes.valueAsNumber : Number(break_choice.value);
+    const duration = end - start + (end < start ? 1440 : 0);
+    const paid = duration - breaks;
+    form.querySelector('[data-paid-hours]').value = Number.isInteger(breaks) && breaks >= 0 && paid > 0
+      ? `${(paid / 60).toFixed(2)} h` : '—';
+  }
+
+  document.querySelectorAll('[data-attendance-form]').forEach(updatePaidHours);
+  document.addEventListener('input', event => {
+    const form = event.target.closest('[data-attendance-form]');
+    if (form) updatePaidHours(form);
+  });
+
   const booking = document.querySelector('#staffing-booking');
   if (!booking || typeof booking.showModal !== 'function') return;
 
@@ -35,10 +61,12 @@
     const current = document.querySelector('#staffing-calendar-content');
     const scroller = current.querySelector('.staffing-table-wrap');
     const scroll = preserveScroll && scroller ? [scroller.scrollLeft, scroller.scrollTop] : [0, 0];
+    const queueScroll = preserveScroll ? current.querySelector('.staffing-queue')?.scrollTop : 0;
     const openDialog = current.querySelector('dialog[open]');
     if (openDialog) openDialog.close();
     current.replaceWith(fresh);
     fresh.querySelector('.staffing-table-wrap')?.scrollTo(...scroll);
+    fresh.querySelector('.staffing-queue')?.scrollTo(0, queueScroll ?? 0);
     history.replaceState(null, '', result.url);
     feedback.textContent = result.notices.join(' ');
     showRequestErrors();
@@ -54,26 +82,21 @@
     notice.setAttribute('role', result.invalid ? 'alert' : 'status');
     notice.textContent = result.notices.join(' ');
     body.replaceChildren(notice, content);
+    if (!result.invalid && content.dataset.latestUpdate) {
+      const alerts = document.querySelectorAll('#staffing-calendar-content [data-booking-alert]');
+      for (const alert of alerts) {
+        if (alert.dataset.positionId === content.dataset.positionId &&
+            BigInt(alert.dataset.bookingAlert) <= BigInt(content.dataset.latestUpdate)) {
+          alert.remove();
+        }
+      }
+    }
     const form = body.querySelector('[data-attendance-form]');
     if (form) updatePaidHours(form);
     if (result.invalid) {
       notice.tabIndex = -1;
       notice.focus();
     }
-  }
-
-  function updatePaidHours(form) {
-    function minutes(value) {
-      if (!value) return NaN;
-      const [hours, mins, seconds = 0] = value.split(':').map(Number);
-      return hours * 60 + mins + seconds / 60;
-    }
-    const start = minutes(form.elements.actual_start.value);
-    const end = minutes(form.elements.actual_end.value);
-    const breaks = form.elements.break_minutes.valueAsNumber;
-    const duration = end - start + (end < start ? 1440 : 0);
-    const paid = duration - breaks;
-    form.querySelector('[data-paid-hours]').value = breaks >= 0 && paid > 0 ? `${(paid / 60).toFixed(2)} h` : '—';
   }
 
   function updateExportEnd(form) {
@@ -179,11 +202,6 @@
     if (exportForm && event.target.name === 'period') updateExportEnd(exportForm);
     const form = event.target.closest('[data-rota-filter]');
     if (form && event.target.matches('select')) form.requestSubmit();
-  });
-
-  document.addEventListener('input', event => {
-    const form = event.target.closest('[data-attendance-form]');
-    if (form) updatePaidHours(form);
   });
 
   document.addEventListener('submit', async event => {

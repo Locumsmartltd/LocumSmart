@@ -7,7 +7,9 @@ from datetime import datetime, timedelta
 from datetime import date
 from decimal import Decimal
 
-from .staffing_models import StaffingBranch, StaffingEvent, StaffingManager, StaffingPosition, StaffingRequest
+from .staffing_models import (
+    StaffingBranch, StaffingEvent, StaffingEventReceipt, StaffingManager, StaffingPosition, StaffingRequest,
+)
 
 
 @deconstructible

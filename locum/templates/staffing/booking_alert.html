@@ -1,0 +1,3 @@
+{% if position.update_label %}
+<span class="staffing-booking-alert" data-booking-alert="{{ position.latest_update_id }}" data-position-id="{{ position.pk }}"><span aria-hidden="true">!</span> {{ position.update_label }}</span>
+{% endif %}

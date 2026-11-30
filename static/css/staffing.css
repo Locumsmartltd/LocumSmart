@@ -93,16 +93,27 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
 .staffing-slot, .staffing-status, .staffing-legend span { color: #26363d; border-radius: 6px; }
 .staffing-slot {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 5px;
   margin-bottom: 6px;
-  padding: 7px;
+  padding: 8px;
+  border: 1px solid var(--staffing-line);
+  background: #fff;
   text-decoration: none;
   font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.staffing-slot:hover { text-decoration: underline; }
+.staffing-slot:hover { border-color: var(--staffing-teal); }
+.staffing-slot:hover > strong { text-decoration: underline; }
+.staffing-slot-candidate { color: var(--staffing-muted); }
 .staffing-status, .staffing-legend span { font-size: 12px; padding: 4px 7px; }
+.staffing-booking-alert { display: inline-flex; gap: 5px; align-items: center; color: #9a1f2b; font-size: 12px; font-weight: 700; }
+.staffing-booking-alert > span { display: inline-grid; flex: 0 0 16px; height: 16px; place-items: center; border-radius: 50%; background: #a3212a; color: #fff; }
+.staffing-update { padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--staffing-line); border-radius: 8px; background: #f7f9fa; overflow-wrap: anywhere; }
+.staffing-update-pending { background: #fff2f3; border-color: #f1c8cd; }
+.staffing-update p { margin: 4px 0 0; font-size: 14px; }
 .staffing-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .staffing .requested { background: #ffe2a2; }
 .staffing .proposed { background: #dce6ff; }
@@ -115,6 +126,26 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
 .staffing-daily, .staffing-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .staffing-daily-item { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--staffing-line); border-radius: 9px; font-size: 13px; }
 .staffing-daily-item .staffing-slot, .staffing-daily-item p { margin: 0; }
+.staffing-queue {
+  --queue-row: 9rem;
+  --queue-rows-visible: 3;
+  --queue-gap: 12px;
+  grid-auto-rows: var(--queue-row);
+  gap: var(--queue-gap);
+  max-height: calc(var(--queue-rows-visible) * var(--queue-row) + (var(--queue-rows-visible) - 1) * var(--queue-gap));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin-top: 10px;
+}
+.staffing-queue .staffing-daily-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.staffing-queue .staffing-daily-item b, .staffing-queue .staffing-slot > strong, .staffing-queue .staffing-slot-candidate {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.staffing-queue .staffing-slot:focus-visible { outline-offset: -2px; }
 .staffing .staffing-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .staffing-details dt { font-size: 13px; font-weight: 650; }
 .staffing-details dd { margin: 4px 0 0; padding: 7px 9px; border: 1px solid var(--staffing-line); border-radius: 7px; font-size: 14px; overflow-wrap: anywhere; }
@@ -132,6 +163,8 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
 .staffing-form-grid { margin: 10px 0 14px; }
 .staffing-span-full { grid-column: 1 / -1; }
 .staffing-hours { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.staffing-custom-break { margin-top: 8px; }
+.staffing-break:not(:has(option[value="other"]:checked)) .staffing-custom-break { display: none; }
 .staffing-action-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .staffing-action-form legend { font-weight: 700; }
 .staffing-action-form { margin-top: 16px; border-top: 1px solid var(--staffing-line); padding-top: 12px; }
@@ -188,6 +221,7 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
   .staffing-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .staffing-daily, .staffing-form-grid, .staffing .staffing-details { grid-template-columns: 1fr; }
   .staffing-setup-grid { grid-template-columns: 1fr; }
+  .staffing-queue { --queue-rows-visible: 6; }
 }
 @media (max-width: 520px) {
   .staffing-request-grid { grid-template-columns: 1fr; }

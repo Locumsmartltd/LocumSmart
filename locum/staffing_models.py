@@ -72,6 +72,7 @@ class StaffingPosition(models.Model):
         related_name='staffing_position')
     from_application = models.BooleanField(default=False)
     client_rate = models.DecimalField(max_digits=8, decimal_places=2, blank=True, null=True)
+    candidate_rate = models.DecimalField(max_digits=8, decimal_places=2, blank=True, null=True)
     proposal_note = models.CharField(max_length=500, blank=True)
     actual_start = models.TimeField(blank=True, null=True)
     actual_end = models.TimeField(blank=True, null=True)
@@ -102,3 +103,13 @@ class StaffingEvent(models.Model):
     action = models.CharField(max_length=32)
     detail = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class StaffingEventReceipt(models.Model):
+    event = models.ForeignKey(StaffingEvent, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('event', 'user'), name='staffing_event_receipt_unique'),
+        ]

@@ -1,5 +1,4 @@
 {% extends 'staffing/layout.html' %}
-{% load static %}
 {% block title %}{{ employer.pharmacy_name }} staffing | LocumSmart{% endblock %}
 {% block staffing_content %}
 <div id="staffing-calendar-content">
@@ -32,12 +31,18 @@
 
 {% if staff and queue %}
 <section class="staffing-card staffing-no-print">
-  <h2>Needs staff action</h2>
-  <div class="staffing-daily">
+  <h2 id="staffing-queue-title">Needs staff action</h2>
+  <div class="staffing-daily staffing-queue" {% if queue|length > 6 %}tabindex="0" role="region" aria-labelledby="staffing-queue-title"{% endif %}>
     {% for position in queue %}
       <div class="staffing-daily-item">
-        <div><b>{{ position.request.branch.name }}</b><p class="staffing-muted">{{ position.request.shift_date|date:"D j M" }}</p></div>
-        {% include 'staffing/slot.html' %}
+        <div>
+          <b title="{{ position.request.branch.name }}">{{ position.request.branch.name }}</b>
+          <p class="staffing-muted">{{ position.request.shift_date|date:"D j M" }}</p>
+          {% if position.client_rate %}<p class="staffing-muted">£{{ position.client_rate }}/hr</p>{% endif %}
+          {% if position.paid_hours %}<p class="staffing-muted">{{ position.paid_hours }} paid hours</p>{% endif %}
+          {% if position.replacement_for_id %}<p class="staffing-muted">Replacement cover</p>{% endif %}
+        </div>
+        {% include 'staffing/slot.html' with queue_slot=True %}
       </div>
     {% endfor %}
   </div>
@@ -46,7 +51,7 @@
 
 <section class="staffing-card staffing-no-print staffing-setup">
   <div class="staffing-toolbar">
-    <div><h2>Client setup</h2><p class="staffing-muted">View staffing for one site or across all Montu branches.</p></div>
+    <div><h2>Client setup</h2><p class="staffing-muted">{% if staff %}Add branches here to make them available in the Montu portal.{% else %}Choose Multiple branches to view every Montu location. LocumSmart adds new branches.{% endif %}</p></div>
     <nav class="staffing-actions" aria-label="Calendar view">
       <a data-rota-view class="staffing-button{% if mode == 'single' %} active{% endif %}" {% if mode == 'single' %}aria-current="true"{% endif %} href="?{{ view_query }}&amp;mode=single">Single site</a>
       <a data-rota-view class="staffing-button{% if mode == 'multi' %} active{% endif %}" {% if mode == 'multi' %}aria-current="true"{% endif %} href="?{{ view_query }}&amp;mode=multi">Multiple branches</a>
@@ -226,5 +231,4 @@
   <div data-booking-body></div>
 </dialog>
 <div class="staffing-feedback" role="status" aria-live="polite"></div>
-<script src="{% static 'js/staffing.js' %}?v=5" defer></script>
 {% endblock %}
