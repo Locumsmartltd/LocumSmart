@@ -74,15 +74,19 @@ class StaffingPortalTests(TestCase):
         self.assertContains(rota, 'Weekly staffing rota')
         staff_rota = self.staff_client.get(reverse('staffing_staff', args=[self.employer.pk]))
         self.assertContains(staff_rota, 'Needs staff action')
-        self.staff_action(first, 'propose', candidate_name='=Offline Candidate', client_rate='28.50')
+        missing_pay = self.staff_action(first, 'propose', candidate_name='=Offline Candidate', agency_fee='4.50')
+        self.assertContains(missing_pay, 'Enter the hourly pay for the offline candidate.', status_code=400)
+        first.refresh_from_db()
+        self.assertEqual(first.status, StaffingPosition.Status.REQUESTED)
+        self.staff_action(first, 'propose', candidate_name='=Offline Candidate', agency_fee='4.50', candidate_rate='18')
         details = self.client.get(reverse('staffing_position', args=[first.pk]))
-        self.assertContains(details, 'Proposed client rate')
+        self.assertContains(details, 'Agency fee')
         self.assertNotContains(details, 'Propose candidate')
-        self.manager_action(first, 'approve', client_rate='0.01', candidate_name='Forged')
+        self.manager_action(first, 'approve', agency_fee='0.01', candidate_name='Forged')
         self.manager_action(first, 'attended', paid_hours='7.5')
         first.refresh_from_db()
         self.assertEqual(first.status, StaffingPosition.Status.APPROVED)
-        self.assertEqual(first.client_rate, Decimal('28.50'))
+        self.assertEqual(first.agency_fee, Decimal('4.50'))
         self.assertEqual(first.candidate_name, '=Offline Candidate')
         waiting = self.client.get(reverse('staffing_position', args=[first.pk]))
         self.assertContains(waiting, 'still needs to confirm')
@@ -100,14 +104,18 @@ class StaffingPortalTests(TestCase):
         export = self.client.get(reverse('staffing_export'))
         self.assertContains(export, "'=Offline Candidate")
         self.assertContains(export, '7.50')
-        self.assertNotContains(export, '28.50')
-        row = next(csv.DictReader(StringIO(export.content.decode('utf-8-sig'))))
-        self.assertEqual(row['Total candidate pay (GBP)'], '')
+        reader = csv.DictReader(StringIO(export.content.decode('utf-8-sig')))
+        self.assertEqual(reader.fieldnames, [
+            'Branch', 'Date', 'Role', 'Candidate', 'Attendance', 'Actual start time', 'Actual finish time',
+            'Total attended hours', 'Unpaid break (minutes)', 'Total paid hours',
+            'Candidate hourly rate (GBP)', 'Total candidate pay (GBP)',
+        ])
+        self.assertEqual(next(reader)['Total candidate pay (GBP)'], '135.00')
 
     def test_booking_update_alerts_and_admin_edit_keep_other_positions_intact(self):
         self.request_positions(2)
         position, sibling = StaffingPosition.objects.order_by('pk')
-        self.staff_action(position, 'propose', candidate_name='Casey', client_rate='24', candidate_rate='18')
+        self.staff_action(position, 'propose', candidate_name='Casey', agency_fee='6', candidate_rate='18')
         manager_url = reverse('staffing_position', args=[position.pk])
         staff_url = reverse('staffing_staff_position', args=[self.employer.pk, position.pk])
         calendar_url = reverse('staffing_calendar')
@@ -121,7 +129,7 @@ class StaffingPortalTests(TestCase):
         self.assertContains(self.staff_client.get(staff_url), 'Please start an hour later.')
         self.assertEqual(self.manager_action(position, 'edit_booking').status_code, 403)
         fields = {'branch': self.branch.pk, 'shift_date': self.today, 'role': 'dispenser', 'start_time': '10:00',
-                  'end_time': '17:00', 'candidate_name': 'Casey', 'client_rate': '24', 'candidate_rate': '18'}
+                  'end_time': '17:00', 'candidate_name': 'Casey', 'agency_fee': '6', 'candidate_rate': '18'}
         self.assertEqual(self.staff_action(position, 'edit_booking', **{**fields, 'branch': self.other_branch.pk}).status_code, 400)
         self.assertRedirects(self.staff_action(position, 'edit_booking', **fields), staff_url)
         position.refresh_from_db()
@@ -137,7 +145,7 @@ class StaffingPortalTests(TestCase):
     def test_attendance_break_choices_and_offline_pay_use_the_candidate_rate(self):
         self.request_positions()
         position = StaffingPosition.objects.get()
-        self.staff_action(position, 'propose', candidate_name='Casey', client_rate='28.50', candidate_rate='19.50')
+        self.staff_action(position, 'propose', candidate_name='Casey', agency_fee='9.00', candidate_rate='19.50')
         self.manager_action(position, 'approve')
         self.staff_action(position, 'book')
         times = {'actual_start': '09:00', 'actual_end': '17:00'}
@@ -167,7 +175,7 @@ class StaffingPortalTests(TestCase):
         another_client = Client()
         another_client.force_login(another_staff)
 
-        self.staff_action(position, 'propose', candidate_name='Casey')
+        self.staff_action(position, 'propose', candidate_name='Casey', candidate_rate='18')
         self.assertContains(self.client.get(manager_rota), 'Candidate proposed')
         self.assertContains(self.client.get(manager_detail), 'Candidate proposed')
         self.assertNotContains(self.client.get(manager_rota), 'Candidate proposed')
@@ -194,7 +202,7 @@ class StaffingPortalTests(TestCase):
     def test_staff_queue_keeps_bookings_beyond_six_and_prioritizes_open_changes(self):
         self.request_positions(26)
         position = StaffingPosition.objects.latest('pk')
-        self.staff_action(position, 'propose', candidate_name='Casey')
+        self.staff_action(position, 'propose', candidate_name='Casey', candidate_rate='18')
         self.manager_action(position, 'request_change', note='Please check the start time.')
         staff_rota = self.staff_client.get(reverse('staffing_staff', args=[self.employer.pk]))
         queue = list(staff_rota.context['queue'])
@@ -217,7 +225,7 @@ class StaffingPortalTests(TestCase):
         later_rota = self.client.get(reverse('staffing_calendar'), {'week': later, 'day': later})
         self.assertEqual({p.request_id for p in later_rota.context['daily_positions']}, {second.pk})
         for position in (first.positions.first(), second.positions.first()):
-            self.staff_action(position, 'propose', candidate_name='Local Candidate')
+            self.staff_action(position, 'propose', candidate_name='Local Candidate', candidate_rate='18')
             self.manager_action(position, 'approve')
             self.staff_action(position, 'book')
             self.manager_action(position, 'issue')
@@ -237,7 +245,8 @@ class StaffingPortalTests(TestCase):
         self.request_positions()
         position = StaffingPosition.objects.get()
         StaffingRequest.objects.filter(pk=position.request_id).update(shift_date=self.today - timedelta(days=1))
-        self.staff_action(position, 'propose', candidate_name='Casey', proposal_note='Available for this shift.')
+        self.staff_action(position, 'propose', candidate_name='Casey', candidate_rate='18',
+                          proposal_note='Available for this shift.')
         detail = reverse('staffing_position', args=[position.pk])
         self.assertContains(self.client.get(detail), 'Available for this shift.')
         self.manager_action(position, 'approve')
@@ -267,10 +276,9 @@ class StaffingPortalTests(TestCase):
         export = self.client.get(reverse('staffing_export'), {'period': 'day', 'start': position.request.shift_date})
         self.assertEqual(export.status_code, 200)
         row = next(csv.DictReader(StringIO(export.content.decode('utf-8-sig'))))
-        self.assertEqual((row['Actual start'], row['Actual finish'], row['Unpaid break (minutes)']),
+        self.assertEqual((row['Actual start time'], row['Actual finish time'], row['Unpaid break (minutes)']),
                          ('22:00:00', '06:00:00', '45'))
-        self.assertEqual((row['Hours on duty'], row['Time on duty']), ('8.00', '8 h 0 min'))
-        self.assertEqual((row['Paid hours'], row['Paid time']), ('7.25', '7 h 15 min'))
+        self.assertEqual((row['Total attended hours'], row['Total paid hours']), ('8.00', '7.25'))
 
     def test_manager_records_multiple_shifts_for_the_same_candidate_and_exports_each(self):
         yesterday = self.today - timedelta(days=1)
@@ -282,7 +290,7 @@ class StaffingPortalTests(TestCase):
             self.request_positions()
             position = StaffingPosition.objects.latest('pk')
             StaffingRequest.objects.filter(pk=position.request_id).update(shift_date=day)
-            self.staff_action(position, 'propose', candidate_name='Casey Demo')
+            self.staff_action(position, 'propose', candidate_name='Casey Demo', candidate_rate='18')
             self.manager_action(position, 'approve')
             self.staff_action(position, 'book')
             staff_booking = self.staff_client.get(
@@ -300,17 +308,17 @@ class StaffingPortalTests(TestCase):
         })
         rows = list(csv.DictReader(StringIO(response.content.decode('utf-8-sig'))))
         self.assertEqual(len(rows), 2)
-        for row, (day, start, finish, breaks, hours, paid_time) in zip(rows, shifts):
+        for row, (day, start, finish, breaks, hours, _) in zip(rows, shifts):
             self.assertEqual(
-                (row['Candidate'], row['Date'], row['Actual start'], row['Actual finish'],
-                 row['Unpaid break (minutes)'], row['Paid hours'], row['Paid time']),
-                ('Casey Demo', day.isoformat(), f'{start}:00', f'{finish}:00', breaks, hours, paid_time),
+                (row['Candidate'], row['Date'], row['Actual start time'], row['Actual finish time'],
+                 row['Unpaid break (minutes)'], row['Total paid hours']),
+                ('Casey Demo', day.isoformat(), f'{start}:00', f'{finish}:00', breaks, hours),
             )
 
     def test_no_show_replacement_keeps_original_attendance_and_is_queued(self):
         self.request_positions()
         position = StaffingPosition.objects.get()
-        self.staff_action(position, 'propose', candidate_name='Original')
+        self.staff_action(position, 'propose', candidate_name='Original', candidate_rate='18')
         self.manager_action(position, 'approve')
         self.staff_action(position, 'book')
         StaffingRequest.objects.filter(pk=position.request_id).update(shift_date=self.today - timedelta(days=1))
@@ -376,7 +384,9 @@ class StaffingPortalTests(TestCase):
     def test_linked_application_requires_manager_approval_then_uses_normal_booking(self):
         self.request_positions(2)
         first, second = StaffingPosition.objects.order_by('pk')
-        self.staff_action(first, 'propose', application=self.application.pk, client_rate='22.00')
+        invalid_fee = self.staff_action(first, 'propose', application=self.application.pk, agency_fee='22.00')
+        self.assertContains(invalid_fee, 'Use the linked job’s agency fee', status_code=400)
+        self.staff_action(first, 'propose', application=self.application.pk, agency_fee='4.00')
         self.staff_action(second, 'propose', application=self.application.pk)
         second.refresh_from_db()
         self.assertEqual(second.status, StaffingPosition.Status.REQUESTED)

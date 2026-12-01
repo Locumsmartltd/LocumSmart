@@ -25,10 +25,18 @@
       ? `${formatDuration(duration)} on duty − ${breaks} min unpaid break` : '';
   }
 
+  function requireOfflinePay(form) {
+    const {candidate_name, candidate_rate} = form.elements;
+    candidate_rate.required = Boolean(candidate_name.value.trim());
+  }
+
   document.querySelectorAll('[data-attendance-form]').forEach(updatePaidHours);
+  document.querySelectorAll('[data-proposal-form]').forEach(requireOfflinePay);
   document.addEventListener('input', event => {
     const form = event.target.closest('[data-attendance-form]');
     if (form) updatePaidHours(form);
+    const proposal = event.target.closest('[data-proposal-form]');
+    if (proposal && event.target.name === 'candidate_name') requireOfflinePay(proposal);
   });
 
   const booking = document.querySelector('#staffing-booking');
@@ -99,6 +107,8 @@
     }
     const form = body.querySelector('[data-attendance-form]');
     if (form) updatePaidHours(form);
+    const proposal = body.querySelector('[data-proposal-form]');
+    if (proposal) requireOfflinePay(proposal);
     if (result.invalid) {
       notice.tabIndex = -1;
       notice.focus();

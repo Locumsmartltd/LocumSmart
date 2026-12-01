@@ -119,10 +119,9 @@ class RequestForm(forms.Form):
 class ProposalForm(forms.Form):
     candidate_name = forms.CharField(label='Offline candidate name', max_length=160, required=False)
     application = forms.IntegerField(min_value=1, required=False)
-    client_rate = forms.DecimalField(label='Proposed client rate (£ per hour, optional)',
-                                     required=False, min_value=Decimal('0.01'),
-                                     max_digits=8, decimal_places=2)
-    candidate_rate = forms.DecimalField(label='Offline candidate pay (£ per hour, optional)', required=False,
+    agency_fee = forms.DecimalField(label='Agency fee (£ per hour, optional)', required=False,
+                                    min_value=Decimal('0.00'), max_digits=8, decimal_places=2)
+    candidate_rate = forms.DecimalField(label='Offline candidate pay (£ per hour)', required=False,
                                        min_value=Decimal('0.01'), max_digits=8, decimal_places=2)
     proposal_note = forms.CharField(label='Note for Montu (optional)', max_length=500, required=False,
                                    widget=forms.Textarea(attrs={'rows': 2}))
@@ -133,6 +132,8 @@ class ProposalForm(forms.Form):
             raise ValidationError('Enter an offline candidate name or choose one job application.')
         if cleaned.get('application') and cleaned.get('candidate_rate') is not None:
             self.add_error('candidate_rate', 'The candidate pay rate comes from the linked job.')
+        if cleaned.get('candidate_name') and 'candidate_rate' in cleaned and cleaned['candidate_rate'] is None:
+            self.add_error('candidate_rate', 'Enter the hourly pay for the offline candidate.')
         return cleaned
 
 
@@ -143,8 +144,8 @@ class BookingEditForm(forms.Form):
     start_time = forms.TimeField(widget=TIME_INPUT)
     end_time = forms.TimeField(label='Finish time', widget=TIME_INPUT)
     candidate_name = forms.CharField(max_length=301, required=False)
-    client_rate = forms.DecimalField(label='Client rate (£ per hour)', required=False,
-                                     min_value=Decimal('0.01'), max_digits=8, decimal_places=2)
+    agency_fee = forms.DecimalField(label='Agency fee (£ per hour, optional)', required=False,
+                                    min_value=Decimal('0.00'), max_digits=8, decimal_places=2)
     candidate_rate = forms.DecimalField(label='Candidate pay (£ per hour)', required=False,
                                        min_value=Decimal('0.01'), max_digits=8, decimal_places=2)
     proposal_note = forms.CharField(label='Note for Montu (optional)', max_length=500, required=False,
@@ -161,10 +162,11 @@ class BookingEditForm(forms.Form):
             for field in self.fields.keys() - {'start_time', 'end_time', 'proposal_note'}:
                 del self.fields[field]
         elif position.status == Status.REQUESTED:
-            for field in ('candidate_name', 'client_rate', 'candidate_rate', 'proposal_note'):
+            for field in ('candidate_name', 'agency_fee', 'candidate_rate', 'proposal_note'):
                 del self.fields[field]
         elif position.candidate_name:
             self.fields['candidate_name'].required = True
+            self.fields['candidate_rate'].required = position.candidate_rate is not None
 
     def clean(self):
         data = super().clean()
@@ -527,6 +529,7 @@ class PositionMixin:
             position.status = Status.REQUESTED
             position.candidate_name = ''
             position.client_rate = None
+            position.agency_fee = None
             position.candidate_rate = None
             position.proposal_note = ''
             position.application_id = None
@@ -578,20 +581,20 @@ class PositionMixin:
             raise ValidationError([error for errors in form.errors.values() for error in errors])
         application_id = form.cleaned_data['application']
         name = form.cleaned_data['candidate_name']
-        client_rate = form.cleaned_data['client_rate']
+        agency_fee = form.cleaned_data['agency_fee']
         if application_id:
             application = eligible_applications(position).select_related('locum', 'job').filter(pk=application_id).first()
             if not application or reserved_job_position(application.job):
                 raise ValidationError('This application cannot be linked to this position.')
             if job_shift_dates(application.job) != [position.request.shift_date]:
                 raise ValidationError('Choose an application for exactly this shift date.')
-            if client_rate is not None and client_rate != application.job.client_billing_rate:
-                raise ValidationError('Use the linked job’s client rate or leave the rate blank.')
+            if agency_fee is not None and agency_fee != (application.job.agency_fee or Decimal('0.00')):
+                raise ValidationError('Use the linked job’s agency fee or leave the fee blank.')
             name = application.locum.get_full_name().strip() or application.locum.username
         position.application_id = application_id
         position.from_application = bool(application_id)
         position.candidate_name = name
-        position.client_rate = client_rate
+        position.agency_fee = agency_fee
         position.candidate_rate = form.cleaned_data['candidate_rate']
         position.proposal_note = form.cleaned_data['proposal_note']
         position.status = Status.PROPOSED
@@ -620,12 +623,12 @@ class PositionMixin:
                 for field, value in shift_updates.items():
                     setattr(shift, field, value)
                 shift.save(update_fields=shift_updates)
-        for field in ('candidate_name', 'client_rate', 'candidate_rate', 'proposal_note'):
+        for field in ('candidate_name', 'agency_fee', 'candidate_rate', 'proposal_note'):
             if field in form.changed_data:
                 setattr(position, field, form.cleaned_data[field])
         detail = 'Updated ' + ', '.join(form.fields[field].label or field.replace('_', ' ')
                                         for field in form.changed_data) + '.'
-        if position.status == Status.APPROVED and (shift_updates or {'candidate_name', 'client_rate'} & set(form.changed_data)):
+        if position.status == Status.APPROVED and (shift_updates or {'candidate_name', 'agency_fee'} & set(form.changed_data)):
             position.status = Status.PROPOSED
             return 'revise_proposal', detail
         return 'edit_booking', detail
@@ -691,10 +694,9 @@ class StaffingExportView(CalendarMixin, ManagerView):
         response = HttpResponse('\ufeff', content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="staffing-attendance-{first}-to-{last}.csv"'
         writer = csv.writer(response)
-        writer.writerow(['Branch', 'Date', 'Role', 'Candidate', 'Attendance', 'Scheduled start',
-                         'Scheduled finish', 'Actual start', 'Actual finish', 'Unpaid break (minutes)',
-                         'Hours on duty', 'Time on duty', 'Paid hours', 'Paid time',
-                         'Attendance note', 'Candidate hourly rate (GBP)',
+        writer.writerow(['Branch', 'Date', 'Role', 'Candidate', 'Attendance',
+                         'Actual start time', 'Actual finish time', 'Total attended hours',
+                         'Unpaid break (minutes)', 'Total paid hours', 'Candidate hourly rate (GBP)',
                          'Total candidate pay (GBP)'])
         positions = StaffingPosition.objects.filter(
             request__branch__in=context['shown_branches'], request__shift_date__range=(first, last),
@@ -708,8 +710,6 @@ class StaffingExportView(CalendarMixin, ManagerView):
                 pay = (rate * position.paid_hours).quantize(Decimal('0.01'))
             writer.writerow([csv_cell(shift.branch.name), shift.shift_date, shift.get_role_display(),
                              csv_cell(position.candidate_name), position.get_status_display(),
-                             shift.start_time, shift.end_time, position.actual_start, position.actual_end,
-                             position.break_minutes, position.gross_hours, position.time_on_duty,
-                             position.paid_hours, position.paid_time,
-                             csv_cell(position.attendance_note), rate, pay])
+                             position.actual_start, position.actual_end, position.gross_hours,
+                             position.break_minutes, position.paid_hours, rate, pay])
         return response

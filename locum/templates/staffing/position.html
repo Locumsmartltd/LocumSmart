@@ -38,6 +38,7 @@
     <div><dt>Shift time</dt><dd>{{ position.request.start_time|time:"H:i" }}–{{ position.request.end_time|time:"H:i" }}</dd></div>
     {% if position.request.budget %}<div><dt>Requested budget</dt><dd>£{{ position.request.budget }} per hour</dd></div>{% endif %}
     {% if position.client_rate %}<div><dt>{% if position.status == 'proposed' %}Proposed{% else %}Agreed{% endif %} client rate</dt><dd>£{{ position.client_rate }} per hour</dd></div>{% endif %}
+    {% if position.agency_fee is not None %}<div><dt>Agency fee</dt><dd>£{{ position.agency_fee }} per hour</dd></div>{% endif %}
     {% if position.proposal_note %}<div><dt>Note from LocumSmart</dt><dd>{{ position.proposal_note|linebreaksbr }}</dd></div>{% endif %}
     {% if staff and position.application_id %}<div><dt>Application</dt><dd>#{{ position.application_id }}</dd></div>{% endif %}
     {% if staff and position.candidate_rate %}<div><dt>Candidate pay rate</dt><dd>£{{ position.candidate_rate }} per hour</dd></div>{% endif %}
@@ -85,7 +86,7 @@
 
   {% if position.status == 'requested' %}
     {% if staff %}
-      <form method="post" class="staffing-action-form">
+      <form method="post" class="staffing-action-form" data-proposal-form>
         {% csrf_token %}
         <h3>Propose a candidate</h3>
         <div class="staffing-form-grid">
@@ -100,7 +101,7 @@
               {% endfor %}
             </select>
           </label>
-          <div>{% include 'staffing/field.html' with field=proposal_form.client_rate %}</div>
+          <div>{% include 'staffing/field.html' with field=proposal_form.agency_fee %}</div>
           <div>{% include 'staffing/field.html' with field=proposal_form.candidate_rate %}</div>
           <div class="staffing-span-full">{% include 'staffing/field.html' with field=proposal_form.proposal_note %}</div>
         </div>

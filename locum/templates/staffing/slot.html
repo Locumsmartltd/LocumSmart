@@ -17,6 +17,7 @@
   {% include 'staffing/booking_alert.html' with icon_only=True %}
   {% if not queue_slot %}
   {% if position.client_rate %}<small>£{{ position.client_rate }}/hr</small>{% endif %}
+  {% if position.agency_fee is not None %}<small>£{{ position.agency_fee }}/hr agency fee</small>{% endif %}
   {% if position.paid_time %}<small>{{ position.paid_time }} paid</small>{% endif %}
   {% if position.replacement_for_id %}<small>Replacement cover</small>{% endif %}
   {% endif %}

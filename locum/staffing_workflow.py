@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
@@ -64,4 +66,6 @@ def check_application_booking(job, application):
     if job_shift_dates(job) != [position.request.shift_date] or (
             position.client_rate is not None and job.client_billing_rate != position.client_rate):
         raise ValidationError('The application dates or client rate changed. Withdraw and reissue the proposal.')
+    if position.agency_fee is not None and (job.agency_fee or Decimal('0.00')) != position.agency_fee:
+        raise ValidationError('The agency fee changed. Withdraw and reissue the proposal.')
     return position
