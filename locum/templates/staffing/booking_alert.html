@@ -1,3 +1,6 @@
 {% if position.update_label %}
-<span class="staffing-booking-alert" data-booking-alert="{{ position.latest_update_id }}" data-position-id="{{ position.pk }}"><span aria-hidden="true">!</span> {{ position.update_label }}</span>
+<span class="staffing-booking-alert{% if icon_only %} staffing-alert-icon{% endif %}" data-alert-action="{{ position.latest_action }}" data-booking-alert="{{ position.latest_update_id }}" data-position-id="{{ position.pk }}">
+  <span class="staffing-alert-symbol" {% if icon_only %}role="img" aria-label="{{ position.update_label }}"{% else %}aria-hidden="true"{% endif %}>!</span>
+  <span class="staffing-alert-label"{% if icon_only %} aria-hidden="true"{% endif %}>{{ position.update_label }}</span>
+</span>
 {% endif %}

@@ -96,6 +96,21 @@ class StaffingPosition(models.Model):
         if self.actual_start is not None and self.actual_end is not None:
             return (self.shift_minutes(self.actual_start, self.actual_end) / 60).quantize(Decimal('0.01'))
 
+    @staticmethod
+    def format_duration(hours):
+        if hours is not None:
+            minutes = int((hours * 60).quantize(Decimal('1')))
+            whole_hours, remaining_minutes = divmod(minutes, 60)
+            return f'{whole_hours} h {remaining_minutes} min'
+
+    @property
+    def time_on_duty(self):
+        return self.format_duration(self.gross_hours)
+
+    @property
+    def paid_time(self):
+        return self.format_duration(self.paid_hours)
+
 
 class StaffingEvent(models.Model):
     position = models.ForeignKey(StaffingPosition, on_delete=models.PROTECT, related_name='events')

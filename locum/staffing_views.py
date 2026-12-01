@@ -674,13 +674,6 @@ def csv_cell(value):
     return "'" + value if value.lstrip()[:1] in ('=', '+', '-', '@') or value[:1] in ('\t', '\r', '\n') else value
 
 
-def hours_hmm(hours):
-    if hours is None:
-        return None
-    minutes = int((Decimal(hours) * 60).quantize(Decimal('1')))
-    return f'{minutes // 60}:{minutes % 60:02d}'
-
-
 class StaffingExportView(CalendarMixin, ManagerView):
     def get(self, request):
         context = self.calendar_context(request)
@@ -700,7 +693,7 @@ class StaffingExportView(CalendarMixin, ManagerView):
         writer = csv.writer(response)
         writer.writerow(['Branch', 'Date', 'Role', 'Candidate', 'Attendance', 'Scheduled start',
                          'Scheduled finish', 'Actual start', 'Actual finish', 'Unpaid break (minutes)',
-                         'Hours on duty', 'Hours on duty (h:mm)', 'Paid hours', 'Paid time (h:mm)',
+                         'Hours on duty', 'Time on duty', 'Paid hours', 'Paid time',
                          'Attendance note', 'Candidate hourly rate (GBP)',
                          'Total candidate pay (GBP)'])
         positions = StaffingPosition.objects.filter(
@@ -716,7 +709,7 @@ class StaffingExportView(CalendarMixin, ManagerView):
             writer.writerow([csv_cell(shift.branch.name), shift.shift_date, shift.get_role_display(),
                              csv_cell(position.candidate_name), position.get_status_display(),
                              shift.start_time, shift.end_time, position.actual_start, position.actual_end,
-                             position.break_minutes, position.gross_hours, hours_hmm(position.gross_hours),
-                             position.paid_hours, hours_hmm(position.paid_hours),
+                             position.break_minutes, position.gross_hours, position.time_on_duty,
+                             position.paid_hours, position.paid_time,
                              csv_cell(position.attendance_note), rate, pay])
         return response

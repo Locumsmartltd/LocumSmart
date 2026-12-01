@@ -4,21 +4,20 @@
   {% url 'staffing_position' position.pk as position_url %}
 {% endif %}
 {% if compact %}
-{% include 'staffing/booking_alert.html' %}
 {% if not staff and position.status == 'proposed' %}
 <a class="staffing-button staffing-small" data-booking data-focus="approve" href="{{ position_url }}">Approve</a>
 {% endif %}
 {% include 'staffing/attendance_links.html' %}
-<a class="staffing-button staffing-small" data-booking href="{{ position_url }}">Details</a>
+<a class="staffing-button staffing-small" data-booking href="{{ position_url }}">Details{% include 'staffing/booking_alert.html' with icon_only=True %}</a>
 {% else %}
 <a class="staffing-slot" data-booking href="{{ position_url }}">
   <strong{% if queue_slot %} title="{{ position.request.get_role_display }}"{% endif %}>{{ position.request.get_role_display }}</strong>
   <span class="staffing-slot-candidate"{% if queue_slot and position.candidate_name %} title="{{ position.candidate_name }}"{% endif %}>{{ position.candidate_name|default:"Unfilled position" }}</span>
   <span class="staffing-status {{ position.status }}">{{ position.get_status_display }}</span>
-  {% include 'staffing/booking_alert.html' %}
+  {% include 'staffing/booking_alert.html' with icon_only=True %}
   {% if not queue_slot %}
   {% if position.client_rate %}<small>£{{ position.client_rate }}/hr</small>{% endif %}
-  {% if position.paid_hours %}<small>{{ position.paid_hours }} paid hours</small>{% endif %}
+  {% if position.paid_time %}<small>{{ position.paid_time }} paid</small>{% endif %}
   {% if position.replacement_for_id %}<small>Replacement cover</small>{% endif %}
   {% endif %}
 </a>

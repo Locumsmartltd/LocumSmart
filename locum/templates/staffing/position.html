@@ -21,7 +21,7 @@
     <span class="staffing-status {{ position.status }}">{{ position.get_status_display }}</span>
   </div>
   {% if position.update_label or position.change_request or change_resolution %}
-    <div class="staffing-update{% if position.update_label == 'Change requested' %} staffing-update-pending{% endif %}">
+    <div class="staffing-update"{% if position.update_label %} data-alert-action="{{ position.latest_action }}"{% endif %}>
       {% include 'staffing/booking_alert.html' %}
       {% if position.change_request %}
         <p><strong>Manager’s request</strong></p>
@@ -67,10 +67,10 @@
         <div><dt>Attendance status</dt><dd>{{ position.get_status_display }}</dd></div>
         {% if position.actual_start is not None %}
           <div><dt>Actual shift</dt><dd>{{ position.actual_start|time:"H:i" }}–{{ position.actual_end|time:"H:i" }}{% if position.actual_end < position.actual_start %} (next day){% endif %}</dd></div>
-          <div><dt>Hours on duty</dt><dd>{{ position.gross_hours }} h</dd></div>
+          <div><dt>Time on duty</dt><dd>{{ position.time_on_duty }}</dd></div>
           <div><dt>Unpaid break</dt><dd>{{ position.break_minutes }} min</dd></div>
         {% endif %}
-        {% if position.paid_hours %}<div><dt>Paid hours</dt><dd>{{ position.paid_hours }} h</dd></div>{% endif %}
+        {% if position.paid_time %}<div><dt>Paid time</dt><dd>{{ position.paid_time }}</dd></div>{% endif %}
         {% if position.attendance_note %}<div><dt>Attendance note</dt><dd>{{ position.attendance_note }}</dd></div>{% endif %}
       </dl>
     </section>

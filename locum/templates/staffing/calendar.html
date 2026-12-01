@@ -39,7 +39,7 @@
           <b title="{{ position.request.branch.name }}">{{ position.request.branch.name }}</b>
           <p class="staffing-muted">{{ position.request.shift_date|date:"D j M" }}</p>
           {% if position.client_rate %}<p class="staffing-muted">£{{ position.client_rate }}/hr</p>{% endif %}
-          {% if position.paid_hours %}<p class="staffing-muted">{{ position.paid_hours }} paid hours</p>{% endif %}
+          {% if position.paid_time %}<p class="staffing-muted">{{ position.paid_time }} paid</p>{% endif %}
           {% if position.replacement_for_id %}<p class="staffing-muted">Replacement cover</p>{% endif %}
         </div>
         {% include 'staffing/slot.html' with queue_slot=True %}
@@ -161,7 +161,7 @@
     {% for position in daily_positions %}
       <div class="staffing-daily-item">
         <div><b>{{ position.request.get_role_display }} · {{ position.candidate_name|default:"Not yet allocated" }}</b>
-          <p class="staffing-muted">{{ position.request.branch.name }} · {{ position.request.start_time|time:"H:i" }}–{{ position.request.end_time|time:"H:i" }}{% if position.client_rate %} · £{{ position.client_rate }}/hr{% endif %}{% if position.paid_hours %} · {{ position.paid_hours }} paid hours{% endif %}</p>
+          <p class="staffing-muted">{{ position.request.branch.name }} · {{ position.request.start_time|time:"H:i" }}–{{ position.request.end_time|time:"H:i" }}{% if position.client_rate %} · £{{ position.client_rate }}/hr{% endif %}{% if position.paid_time %} · {{ position.paid_time }} paid{% endif %}</p>
         </div>
         <div class="staffing-actions">
           <span class="staffing-status {{ position.status }}">{{ position.get_status_display }}</span>

@@ -92,6 +92,7 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
 
 .staffing-slot, .staffing-status, .staffing-legend span { color: #26363d; border-radius: 6px; }
 .staffing-slot {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
@@ -107,12 +108,50 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
 }
 .staffing-slot:hover { border-color: var(--staffing-teal); }
 .staffing-slot:hover > strong { text-decoration: underline; }
+.staffing-slot:has(> .staffing-alert-icon) > strong { padding-inline-end: 22px; }
 .staffing-slot-candidate { color: var(--staffing-muted); }
 .staffing-status, .staffing-legend span { font-size: 12px; padding: 4px 7px; }
-.staffing-booking-alert { display: inline-flex; gap: 5px; align-items: center; color: #9a1f2b; font-size: 12px; font-weight: 700; }
-.staffing-booking-alert > span { display: inline-grid; flex: 0 0 16px; height: 16px; place-items: center; border-radius: 50%; background: #a3212a; color: #fff; }
-.staffing-update { padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--staffing-line); border-radius: 8px; background: #f7f9fa; overflow-wrap: anywhere; }
-.staffing-update-pending { background: #fff2f3; border-color: #f1c8cd; }
+.staffing [data-alert-action] {
+  --staffing-alert-color: #994707;
+  --staffing-alert-bg: #fff6e9;
+  --staffing-alert-border: #eccba4;
+}
+.staffing [data-alert-action="request_change"] {
+  --staffing-alert-color: #a3212a;
+  --staffing-alert-bg: #fff2f3;
+  --staffing-alert-border: #f1c8cd;
+}
+.staffing :is(
+  [data-alert-action="attended"],
+  [data-alert-action="approve"],
+  [data-alert-action="book"],
+  [data-alert-action="resolve_change"],
+  [data-alert-action="edit_booking"]
+) {
+  --staffing-alert-color: #176538;
+  --staffing-alert-bg: #eff9f2;
+  --staffing-alert-border: #bbdfc6;
+}
+.staffing-booking-alert { display: inline-flex; gap: 6px; align-items: center; color: var(--staffing-alert-color); font-size: 12px; font-weight: 700; }
+.staffing-alert-symbol { display: inline-grid; place-items: center; flex: 0 0 auto; width: 17px; height: 17px; border-radius: 50%; background: var(--staffing-alert-color); color: #fff; line-height: 1; }
+.staffing-alert-icon { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; }
+.staffing-alert-icon .staffing-alert-label {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: 12rem;
+  padding: 5px 8px;
+  border: 1px solid var(--staffing-alert-border);
+  border-radius: 6px;
+  background: var(--staffing-alert-bg);
+  pointer-events: none;
+  visibility: hidden;
+}
+.staffing-alert-icon:hover .staffing-alert-label,
+a:focus-visible > .staffing-alert-icon .staffing-alert-label { visibility: visible; }
+.staffing-update { padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--staffing-alert-border, var(--staffing-line)); border-radius: 8px; background: var(--staffing-alert-bg, #f7f9fa); overflow-wrap: anywhere; }
 .staffing-update p { margin: 4px 0 0; font-size: 14px; }
 .staffing-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .staffing .requested { background: #ffe2a2; }
@@ -125,6 +164,7 @@ body:has(#staffing-calendar-content) { background: #eef5f5; }
 
 .staffing-daily, .staffing-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .staffing-daily-item { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--staffing-line); border-radius: 9px; font-size: 13px; }
+.staffing-daily-item:has(> .staffing-actions .staffing-alert-icon) { position: relative; padding-inline-end: 34px; }
 .staffing-daily-item .staffing-slot, .staffing-daily-item p { margin: 0; }
 .staffing-queue {
   --queue-row: 9rem;

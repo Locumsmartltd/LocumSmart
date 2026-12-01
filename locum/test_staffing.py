@@ -256,6 +256,8 @@ class StaffingPortalTests(TestCase):
         admin = self.staff_client.get(reverse('staffing_staff_position', args=[self.employer.pk, position.pk]))
         self.assertContains(admin, 'Attendance recorded by Montu')
         self.assertContains(admin, '45 min')
+        self.assertContains(admin, '8 h 0 min')
+        self.assertContains(admin, '7 h 15 min')
         self.assertContains(admin, '(next day)')
         self.assertNotContains(admin, 'data-attendance-form')
         self.assertEqual(self.staff_action(position, 'attended', paid_hours='3', note='Edit attempt').status_code, 403)
@@ -263,12 +265,20 @@ class StaffingPortalTests(TestCase):
         position.refresh_from_db()
         self.assertEqual(position.paid_hours, Decimal('7.25'))
         export = self.client.get(reverse('staffing_export'), {'period': 'day', 'start': position.request.shift_date})
-        self.assertContains(export, '22:00:00,06:00:00,45,8.00,7.25')
+        self.assertEqual(export.status_code, 200)
+        row = next(csv.DictReader(StringIO(export.content.decode('utf-8-sig'))))
+        self.assertEqual((row['Actual start'], row['Actual finish'], row['Unpaid break (minutes)']),
+                         ('22:00:00', '06:00:00', '45'))
+        self.assertEqual((row['Hours on duty'], row['Time on duty']), ('8.00', '8 h 0 min'))
+        self.assertEqual((row['Paid hours'], row['Paid time']), ('7.25', '7 h 15 min'))
 
     def test_manager_records_multiple_shifts_for_the_same_candidate_and_exports_each(self):
         yesterday = self.today - timedelta(days=1)
-        shifts = ((yesterday, '09:00', '17:00', '30', '7.50'), (self.today, '10:00', '16:00', '15', '5.75'))
-        for day, start, finish, breaks, _ in shifts:
+        shifts = (
+            (yesterday, '09:00', '17:00', '15', '7.75', '7 h 45 min'),
+            (self.today, '11:04', '17:00', '1', '5.92', '5 h 55 min'),
+        )
+        for day, start, finish, breaks, _, paid_time in shifts:
             self.request_positions()
             position = StaffingPosition.objects.latest('pk')
             StaffingRequest.objects.filter(pk=position.request_id).update(shift_date=day)
@@ -283,17 +293,18 @@ class StaffingPortalTests(TestCase):
             response = self.manager_action(position, 'attended', actual_start=start, actual_end=finish,
                                            break_minutes=breaks)
             self.assertEqual(response.status_code, 302)
+            self.assertContains(self.client.get(response.url), paid_time)
 
         response = self.client.get(reverse('staffing_export'), {
             'period': 'range', 'start': yesterday.isoformat(), 'end': self.today.isoformat(),
         })
         rows = list(csv.DictReader(StringIO(response.content.decode('utf-8-sig'))))
         self.assertEqual(len(rows), 2)
-        for row, (day, start, finish, breaks, hours) in zip(rows, shifts):
+        for row, (day, start, finish, breaks, hours, paid_time) in zip(rows, shifts):
             self.assertEqual(
                 (row['Candidate'], row['Date'], row['Actual start'], row['Actual finish'],
-                 row['Unpaid break (minutes)'], row['Paid hours']),
-                ('Casey Demo', day.isoformat(), f'{start}:00', f'{finish}:00', breaks, hours),
+                 row['Unpaid break (minutes)'], row['Paid hours'], row['Paid time']),
+                ('Casey Demo', day.isoformat(), f'{start}:00', f'{finish}:00', breaks, hours, paid_time),
             )
 
     def test_no_show_replacement_keeps_original_attendance_and_is_queued(self):
