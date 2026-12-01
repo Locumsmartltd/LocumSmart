@@ -1,181 +1,128 @@
-<!-- job_create.html -->
-
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Admin{% endblock %}
 {% block page_css %}
 {% include 'components/legacy_assets.html' %}
-<link rel="stylesheet" href="{% static 'css/admin.css' %}" />
+<link rel="stylesheet" href="{% static 'css/admin_dashboard.css' %}?v=20261201" />
 {% endblock %}
 {% block content %}
-<section>
-    <div class="container">
-        <div class="row">
-            <div class="col-md-12">
-                <div class="admin-card">
-                    <!-- Admin Information -->
-                    <h2>ADMIN PANEL</h2>
-                    <p>{{user.first_name}} {{user.last_name}}</p>
-                    <p>{{user.email}}</p>
-                    {% if user.admin.is_admin %}
-                         <p>Current status: Admin</p>
-                    {% else %}
-                         <p>Current status: Staff</p>
-                    {% endif %}
-                    <br>
-                    <br>
-                    <!-- Small cards in a row -->
-                    <h3>Employee Details</h3>
-                    <div class="row">
-                        <div class="col-md-3">
-                            <div class="sub-card">
-                                <h5>Pharmacists</h5>
-                                <br>
-                                <p>{{ pharmacist_count }} total</p>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="sub-card">
-                                <h5>Technicians and Dispensers</h5>
-                                
-                                <p>{{ technician_count }} total</p>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="sub-card">
-                                <h5>Nurses and Anp Nurses</h5>
-                               
-                                <p>{{ nurse_count  }} total</p>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="sub-card">
-                                <h5>GP</h5>
-                                <br>
-                                <p>{{ gp_count }} total</p>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- Button and Image Cards -->
-                    <br>
-                    <br>
-                    <h3>Admin Authorities</h3>
-                    <div class="row">
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth1.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>See All the Registered Locums here</h5>
-                                <a href="{% url 'seeLocum' %}" class="btn btn-primary">See Locums</a>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth2.jpg' %}"  class="card-img-top" alt="Card Image">
-                                <h5 >See All the Registered Employers Here</h5>
-                                <a href="{% url 'employersList' %}" class="btn btn-primary">See Employers</a>
-                               
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth3.jpg' %}"  class="card-img-top" alt="Card Image">
-                                
-                                <h5>See All The Staff Members</h5>
-                                <a href="{% url 'staffList' %}" class="btn btn-primary">See Staff</a>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth1.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>See Your Employers Request Here</h5>
-                                <a href="{% url 'employerRequests' %}" class="btn btn-primary">See Employers Request</a>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth2.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>See Appiled Job Request Here</h5>
-                                <a href="{% url 'job_applications' %}" class="btn btn-primary">See Job Requests</a>
-                            </div>
-                        </div>
-                        
-                        {% if perms.appAdmin.can_delete_locum %}
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth3.jpg' %}" class="card-img-top" alt="Card Image">
-                        
-                                <h5>See Your Locum Request Here</h5>
-                                <a href="{% url 'locumRequests' %}" class="btn btn-primary">See Locum Requests</a>
-                            </div>
-                        </div>
-                        {% endif %}
-                    
-                        {% if perms.appAdmin.can_register_employer %}
-                        
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth2.jpg' %}"  class="card-img-top" alt="Card Image">
-                                <h5 >Register Your Employers Here</h5>
-                                <a href="{% url 'registerEmployer' %}" class="btn btn-primary">Add Employer</a>
-                               
-                            </div>
-                        </div>
-                        {% endif %}
-                        {% if perms.appAdmin.can_register_staff %}
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth1.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>Register Your Staff Members here</h5>
-                                <a href="{% url 'registerStaff' %}" class="btn btn-primary">Register Staff</a>
-                            </div>
-                        </div>
-                        {% endif %}
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth3.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>See your Calander here</h5>
-                                <br>
-                                <a href="{% url 'calander' %}" class="btn btn-primary">Admin Calander</a>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth2.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>Candidate Invoice Recipients</h5>
-                                <br>
-                                <a href="{% url 'candidate_invoice_recipients' %}" class="btn btn-primary">Manage Invoice Details</a>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth3.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>Booking Confirmation Terms</h5>
-                                <br>
-                                <a href="{% url 'booking_confirmation_terms' %}" class="btn btn-primary">Edit Booking Terms</a>
-                            </div>
-                        </div>
-                        {% if user.admin.is_admin %}
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth1.jpg' %}" class="card-img-top" alt="Card Image">
-                                <h5>View System Logs</h5>
-                                <br>
-                                <a href="{% url 'system_logs' %}" class="btn btn-primary">System Logs</a>
-                            </div>
-                        </div>
-                        {% endif %}
-                        <div class="col-md-4">
-                            <div class="sub-card">
-                                <img src="{% static 'images/admin_auth2.jpg' %}" class="card-img-top" alt="">
-                                <h5>Montu Staffing Portal Handling</h5>
-                                <a href="{% url 'staffing_staff_index' %}" class="btn btn-primary">Open Portal Handling</a>
-                            </div>
-                        </div>
-                        
-                    </div>
-                </div>
-            </div>
-        </div>
+<section class="adm-dash">
+  <div class="adm-wrap">
+
+    <!-- Header -->
+    <header class="adm-head">
+      <div class="adm-head-text">
+        <p class="adm-eyebrow">Admin panel</p>
+        <h1>Welcome back{% if user.first_name %}, {{ user.first_name }}{% endif %}</h1>
+        <p class="adm-sub">{{ user.first_name }} {{ user.last_name }} · {{ user.email }}</p>
+      </div>
+      {% if user.admin.is_admin %}
+        <span class="adm-badge"><i class="fa-solid fa-shield-halved"></i> Admin</span>
+      {% else %}
+        <span class="adm-badge adm-badge-staff"><i class="fa-solid fa-user"></i> Staff</span>
+      {% endif %}
+    </header>
+
+    <!-- Employee details -->
+    <p class="adm-section-title">Employee details</p>
+    <div class="adm-stats">
+      <div class="adm-stat">
+        <span class="adm-stat-icon"><i class="fa-solid fa-prescription-bottle-medical"></i></span>
+        <div><p class="adm-stat-num">{{ pharmacist_count }}</p><p class="adm-stat-label">Pharmacists</p></div>
+      </div>
+      <div class="adm-stat">
+        <span class="adm-stat-icon"><i class="fa-solid fa-pills"></i></span>
+        <div><p class="adm-stat-num">{{ technician_count }}</p><p class="adm-stat-label">Technicians &amp; dispensers</p></div>
+      </div>
+      <div class="adm-stat">
+        <span class="adm-stat-icon"><i class="fa-solid fa-user-nurse"></i></span>
+        <div><p class="adm-stat-num">{{ nurse_count }}</p><p class="adm-stat-label">Nurses &amp; ANP nurses</p></div>
+      </div>
+      <div class="adm-stat">
+        <span class="adm-stat-icon"><i class="fa-solid fa-user-doctor"></i></span>
+        <div><p class="adm-stat-num">{{ gp_count }}</p><p class="adm-stat-label">GPs</p></div>
+      </div>
     </div>
+
+    <!-- Montu portal (highlighted) -->
+    <a href="{% url 'staffing_staff_index' %}" class="adm-feature">
+      <span class="adm-feature-icon"><i class="fa-solid fa-calendar-check"></i></span>
+      <span class="adm-feature-text">
+        <strong>Montu Staffing Portal</strong>
+        <span>Open portal handling: rota, proposals, bookings and attendance</span>
+      </span>
+      <span class="adm-feature-go">Open <i class="fa-solid fa-arrow-right"></i></span>
+    </a>
+
+    <div class="adm-groups">
+
+      <!-- People -->
+      <div class="adm-group">
+        <h3><i class="fa-solid fa-users"></i> People</h3>
+        <a href="{% url 'seeLocum' %}" class="adm-link">
+          <i class="fa-solid fa-id-badge"></i><span>See locums<small>All registered locums</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        <a href="{% url 'employersList' %}" class="adm-link">
+          <i class="fa-solid fa-building"></i><span>See employers<small>All registered employers</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        <a href="{% url 'staffList' %}" class="adm-link">
+          <i class="fa-solid fa-user-tie"></i><span>See staff<small>All staff members</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+      </div>
+
+      <!-- Requests -->
+      <div class="adm-group">
+        <h3><i class="fa-solid fa-inbox"></i> Requests</h3>
+        <a href="{% url 'employerRequests' %}" class="adm-link">
+          <i class="fa-solid fa-envelope-open-text"></i><span>Employer requests<small>New cover requests from employers</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        <a href="{% url 'job_applications' %}" class="adm-link">
+          <i class="fa-solid fa-file-signature"></i><span>Job applications<small>Applied job requests</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        {% if perms.appAdmin.can_delete_locum %}
+        <a href="{% url 'locumRequests' %}" class="adm-link">
+          <i class="fa-solid fa-user-clock"></i><span>Locum requests<small>Pending locum registrations</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        {% endif %}
+      </div>
+
+      <!-- Bookings & billing -->
+      <div class="adm-group">
+        <h3><i class="fa-solid fa-calendar-days"></i> Bookings &amp; billing</h3>
+        <a href="{% url 'calander' %}" class="adm-link">
+          <i class="fa-solid fa-calendar"></i><span>Admin calendar<small>See all bookings by date</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        <a href="{% url 'candidate_invoice_recipients' %}" class="adm-link">
+          <i class="fa-solid fa-file-invoice-dollar"></i><span>Invoice recipients<small>Manage candidate invoice details</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        <a href="{% url 'booking_confirmation_terms' %}" class="adm-link">
+          <i class="fa-solid fa-file-contract"></i><span>Booking terms<small>Edit booking confirmation terms</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+      </div>
+
+      {% if perms.appAdmin.can_register_employer or perms.appAdmin.can_register_staff or user.admin.is_admin %}
+      <!-- Add new & system -->
+      <div class="adm-group">
+        <h3><i class="fa-solid fa-circle-plus"></i> Add new &amp; system</h3>
+        {% if perms.appAdmin.can_register_employer %}
+        <a href="{% url 'registerEmployer' %}" class="adm-link">
+          <i class="fa-solid fa-building-circle-check"></i><span>Add employer<small>Register a new employer</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        {% endif %}
+        {% if perms.appAdmin.can_register_staff %}
+        <a href="{% url 'registerStaff' %}" class="adm-link">
+          <i class="fa-solid fa-user-plus"></i><span>Register staff<small>Add a new staff member</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        {% endif %}
+        {% if user.admin.is_admin %}
+        <a href="{% url 'system_logs' %}" class="adm-link">
+          <i class="fa-solid fa-clipboard-list"></i><span>System logs<small>Activity and email logs</small></span><i class="fa-solid fa-chevron-right adm-chev"></i>
+        </a>
+        {% endif %}
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
 </section>
 {% endblock %}
