@@ -5,6 +5,10 @@
       const [hours, mins, seconds = 0] = value.split(':').map(Number);
       return hours * 60 + mins + seconds / 60;
     }
+    function formatDuration(value) {
+      const rounded = Math.round(value);
+      return `${Math.floor(rounded / 60)} h ${rounded % 60} min`;
+    }
     const {actual_start, actual_end, break_choice, break_minutes} = form.elements;
     const custom = break_choice.value === 'other';
     form.querySelector('[data-custom-break]').hidden = !custom;
@@ -15,9 +19,10 @@
     const breaks = custom ? break_minutes.valueAsNumber : Number(break_choice.value);
     const duration = end - start + (end < start ? 1440 : 0);
     const paid = duration - breaks;
-    const paidMinutes = Math.round(paid);
-    form.querySelector('[data-paid-hours]').value = Number.isInteger(breaks) && breaks >= 0 && paid > 0
-      ? `${Math.floor(paidMinutes / 60)} h ${paidMinutes % 60} min` : '—';
+    const valid = Number.isInteger(breaks) && breaks >= 0 && paid > 0;
+    form.querySelector('[data-paid-hours]').value = valid ? formatDuration(paid) : '—';
+    form.querySelector('[data-paid-hours-breakdown]').textContent = valid
+      ? `${formatDuration(duration)} on duty − ${breaks} min unpaid break` : '';
   }
 
   document.querySelectorAll('[data-attendance-form]').forEach(updatePaidHours);

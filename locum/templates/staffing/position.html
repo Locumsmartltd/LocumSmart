@@ -156,7 +156,11 @@
               {% include 'staffing/field.html' with field=attendance_form.break_minutes %}
             </div>
           </div>
-          <div><strong>Paid time after break</strong><output class="staffing-hours" data-paid-hours aria-live="polite">—</output></div>
+          <div>
+            <strong>Paid time after break</strong>
+            <output class="staffing-hours" data-paid-hours aria-live="polite">—</output>
+            <small class="staffing-muted" data-paid-hours-breakdown></small>
+          </div>
           <div class="staffing-span-full">{% include 'staffing/field.html' with field=attendance_form.note %}</div>
         </div>
       </fieldset>
